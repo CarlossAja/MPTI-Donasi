@@ -1,4 +1,4 @@
-// Aksi Dana — Engine verifikasi bukti: SHA-256, dHash, OCR, dan tampilan tahapan AI
+// SiarDana — Engine verifikasi bukti: SHA-256, dHash, OCR, dan tampilan tahapan AI
 'use strict';
 
 // =====================================================================
@@ -97,6 +97,23 @@ function hammingHex(a, b) {
 const similarity = (a, b) => 1 - hammingHex(a, b) / 64;
 
 // Lapis 3: OCR
+// Kanvas untuk OCR: sisi terpanjang dibuat ±1600 px. Gambar besar dikecilkan; gambar kecil
+// (mis. struk yang dipotong lalu diperkecil) DIPERBESAR sampai 4x agar tulisan halusnya,
+// termasuk nomor referensi, tetap terbaca.
+function ocrCanvas(img, side = 1600) {
+  const scale = Math.min(4, side / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
 function fitCanvas(img, maxSide) {
   const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
   return drawScaled(img, Math.max(1, Math.round(img.naturalWidth * scale)), Math.max(1, Math.round(img.naturalHeight * scale)));
@@ -104,7 +121,7 @@ function fitCanvas(img, maxSide) {
 
 async function ocrText(img, onProgress) {
   if (!window.Tesseract) throw new Error('Mesin OCR tidak termuat.');
-  const job = Tesseract.recognize(fitCanvas(img, 1600), 'eng', {
+  const job = Tesseract.recognize(ocrCanvas(img), 'eng', {
     logger: (m) => onProgress(m.status === 'recognizing text' ? `Membaca teks struk… ${Math.round(m.progress * 100)}%` : 'Menyiapkan mesin OCR…'),
   });
   const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('OCR melewati batas waktu.')), 45000));
@@ -133,6 +150,29 @@ function referenceInText(text) {
     if (ref.length >= 6 && (ref.match(/\d/g) || []).length >= 4) return ref.slice(0, 32);
   }
   return null;
+}
+
+// Huruf yang sering tertukar dengan angka oleh OCR disamakan dulu sebelum dibandingkan
+const normId = (s) => String(s).toUpperCase().replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
+
+// Dua ID dianggap sama bila identik, atau hanya beda satu karakter (salah baca OCR)
+function idEq(a, b) {
+  if (a === b) return true;
+  if (a.length !== b.length || a.length < 8) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && ++diff > 1) return false;
+  return true;
+}
+
+// "Identitas transaksi" pada struk, tanpa bergantung pada kata kunci: semua deret panjang
+// berisi angka (no. referensi, ID transaksi, rekening) dan jam lengkap dengan detik.
+// Struk yang sama dengan nominal diedit akan punya identitas yang persis sama.
+function idsInText(text) {
+  const out = new Set();
+  for (const raw of text.toUpperCase().match(/[A-Z0-9]{6,}/g) || [])
+    if ((raw.match(/\d/g) || []).length >= 5) out.add(normId(raw).slice(0, 32));
+  for (const t of text.match(/\b\d{2}[:.]\d{2}[:.]\d{2}\b/g) || []) out.add('T' + t.replace(/\D/g, ''));
+  return [...out].slice(0, 16);
 }
 
 // ---------- Visualisasi tahapan AI (SweetAlert2) ----------

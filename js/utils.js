@@ -1,4 +1,4 @@
-// Aksi Dana — Konstanta, utilitas umum, dan enkripsi jalur cadangan
+// SiarDana — Konstanta, utilitas umum, dan enkripsi jalur cadangan
 'use strict';
 
 // ---------- Konstanta ----------

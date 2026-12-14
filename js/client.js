@@ -1,4 +1,4 @@
-// Aksi Dana — Mode donatur: sambungan ke panitia dan formulir donasi
+// SiarDana — Mode donatur: sambungan ke panitia dan formulir donasi
 'use strict';
 
 // =====================================================================
@@ -72,7 +72,7 @@ function onHostMsg(msg) {
 }
 
 // Kirim permintaan ke host lewat semua kanal yang tersedia; host memprosesnya sekali
-function request(msg) {
+function request(msg, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     const full = { ...msg, reqId: uid(12) };
     let sent = false;
@@ -83,7 +83,7 @@ function request(msg) {
     client.pending.set(full.reqId, resolve);
     setTimeout(() => {
       if (client.pending.delete(full.reqId)) reject(new Error('Panitia tidak merespons. Coba lagi sebentar lagi.'));
-    }, 15000);
+    }, timeoutMs);
   });
 }
 
@@ -92,7 +92,7 @@ function dial() {
   if (client.closed || !client.peer || client.peer.destroyed) return;
   if (client.peer.disconnected) { try { client.peer.reconnect(); } catch {} return redial(); }
   if (client.conn && client.conn.open) return;
-  const conn = client.peer.connect(PEER_PREFIX + client.room, { reliable: true, serialization: 'json' });
+  const conn = client.peer.connect(PEER_PREFIX + client.room, { reliable: true });
   client.conn = conn;
   conn.on('open', () => { conn.send({ t: 'hello' }); clientBadge(); });
   conn.on('data', onHostMsg);
@@ -148,6 +148,15 @@ async function makeThumb(img) {
   return fitCanvas(img, 240).toDataURL('image/jpeg', 0.6);
 }
 
+// Salinan struk untuk dianalisis AI di tab panitia: cukup tajam untuk dibaca, cukup kecil untuk dikirim
+function makeUpload(img) {
+  for (const [side, quality] of [[1500, 0.85], [1500, 0.7], [1280, 0.6], [1000, 0.5]]) {
+    const url = ocrCanvas(img, side).toDataURL('image/jpeg', quality);
+    if (url.length < 600000) return url;
+  }
+  return ocrCanvas(img, 800).toDataURL('image/jpeg', 0.4);
+}
+
 async function submitDonation() {
   const anon = $('dAnon').checked;
   const name = $('dName').value.trim();
@@ -197,24 +206,45 @@ async function submitDonation() {
 
     // Lapis 3
     failedStep = 'ocr';
-    scanSet('ocr', 'run', 'Menyiapkan mesin OCR…');
-    try {
-      const text = await ocrText(img, (label) => scanSet('ocr', 'run', label));
-      d.ref = referenceInText(text);
-      d.ocr = amountsInText(text).has(d.amount) ? 'match' : 'mismatch';
-      scanSet('ocr', d.ocr === 'match' ? 'ok' : 'fail',
-        (d.ocr === 'match' ? `Nominal ${rp(d.amount)} cocok.` : `Nominal ${rp(d.amount)} tidak ditemukan pada struk.`) +
-        (d.ref ? ` Ref ${d.ref}.` : ' No. referensi tidak terbaca.'));
-    } catch (ocrErr) {
-      d.ref = null; d.ocr = 'unavailable';
-      scanSet('ocr', 'fail', 'Teks struk tidak dapat dibaca.');
+    d.thumb = await makeThumb(img);
+    let res = null;
+
+    // Bila panitia mengaktifkan verifikasi AI, struk dikirim ke tab panitia dan dianalisis Gemini di sana
+    if (pre.ai) {
+      $('scan-ocr').querySelector('b').textContent = 'Lapis 3 · Analisis AI Gemini (nominal, rekening, referensi, editan)';
+      scanSet('ocr', 'run', 'Mengirim struk ke panitia untuk dianalisis AI…');
+      res = await request({ t: 'donate', d: { ...d, image: makeUpload(img) } }, 70000);
+      if (res.fallback) {
+        res = null;
+        $('scan-ocr').querySelector('b').textContent = 'Lapis 3 · Teks struk & nomor referensi (OCR)';
+        scanSet('ocr', 'run', 'AI sedang tidak tersedia; beralih ke OCR di perangkat ini…');
+      } else if (res.ok) {
+        scanSet('ocr', res.status === 'review' ? 'warn' : 'ok', res.note || 'Struk lolos analisis AI.');
+      }
     }
 
-    // Pengesahan
+    // Cadangan / mode tanpa AI: OCR Tesseract di perangkat donatur
+    if (!res) {
+      if (!pre.ai) scanSet('ocr', 'run', 'Menyiapkan mesin OCR…');
+      try {
+        const text = await ocrText(img, (label) => scanSet('ocr', 'run', label));
+        const amounts = amountsInText(text);
+        d.ref = referenceInText(text);
+        d.ids = idsInText(text);
+        d.amts = [...amounts].slice(0, 30);
+        d.ocr = amounts.has(d.amount) ? 'match' : 'mismatch';
+        scanSet('ocr', d.ocr === 'match' ? 'ok' : 'fail',
+          (d.ocr === 'match' ? `Nominal ${rp(d.amount)} cocok.` : `Nominal ${rp(d.amount)} tidak ditemukan pada struk.`) +
+          (d.ref ? ` Ref ${d.ref}.` : ' No. referensi tidak terbaca.'));
+      } catch (ocrErr) {
+        d.ref = null; d.ocr = 'unavailable';
+        scanSet('ocr', 'fail', 'Teks struk tidak dapat dibaca.');
+      }
+      failedStep = 'final';
+      scanSet('final', 'run', 'Mengirim ke panitia…');
+      res = await request({ t: 'donate', d });
+    }
     failedStep = 'final';
-    scanSet('final', 'run', 'Mengirim ke panitia…');
-    d.thumb = await makeThumb(img);
-    const res = await request({ t: 'donate', d });
     if (!res.ok) {
       scanSet(res.layer === 2 ? 'dhash' : res.layer === 3 ? 'ocr' : 'final', 'fail', res.reason);
       if (res.layer) scanSet('final', 'fail', 'Donasi tidak disahkan.');
@@ -225,7 +255,8 @@ async function submitDonation() {
     await new Promise((r) => setTimeout(r, 700));
     $('donateForm').reset();
     $('dName').disabled = false;
-    $('dPreview').hidden = true;
+    showProof(null);
+    syncQuick();
     Swal.fire({
       icon: 'success',
       title: 'Donasi disahkan',
@@ -252,17 +283,36 @@ async function rejected(v) {
   });
 }
 
+// Area unggah: tampilkan pratinjau dan nama berkas, atau ajakan memilih gambar
+function showProof(file) {
+  const img = $('dPreview');
+  if (img.src) URL.revokeObjectURL(img.src);
+  if (file) { img.src = URL.createObjectURL(file); $('dFileName').textContent = file.name; }
+  else img.removeAttribute('src');
+  $('dDropFilled').hidden = !file;
+  $('dDropEmpty').hidden = !!file;
+}
+
+// Menandai tombol nominal cepat yang sama dengan isi kolom nominal
+function syncQuick() {
+  const current = $('dAmount').value.replace(/\D/g, '');
+  for (const chip of $('dQuick').querySelectorAll('[data-amt]'))
+    chip.setAttribute('aria-pressed', String(chip.dataset.amt === current));
+}
+
 function initDonorUi() {
   bindNominal($('dAmount'));
   $('copyAcc').onclick = (e) => copyText($('accNo').textContent, e.currentTarget);
   $('dAnon').onchange = (e) => { $('dName').disabled = e.target.checked; if (e.target.checked) fieldError('dName', ''); };
-  $('dProof').onchange = (e) => {
-    const file = e.target.files[0];
-    const img = $('dPreview');
-    if (img.src) URL.revokeObjectURL(img.src);
-    img.hidden = !file;
-    if (file) img.src = URL.createObjectURL(file);
-    fieldError('dProof', '');
-  };
+  $('dProof').onchange = (e) => { showProof(e.target.files[0] || null); fieldError('dProof', ''); };
+  // Tombol nominal cepat
+  $('dQuick').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-amt]');
+    if (!chip) return;
+    $('dAmount').value = Number(chip.dataset.amt).toLocaleString('id-ID');
+    fieldError('dAmount', '');
+    syncQuick();
+  });
+  $('dAmount').addEventListener('input', syncQuick);
   $('donateForm').addEventListener('submit', (e) => { e.preventDefault(); submitDonation(); });
 }

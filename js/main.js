@@ -1,4 +1,4 @@
-// Aksi Dana — Titik mulai: menentukan mode panitia atau donatur
+// SiarDana — Titik mulai: menentukan mode panitia atau donatur
 'use strict';
 
 // =====================================================================
@@ -6,6 +6,9 @@
 // =====================================================================
 (async function init() {
   if (window.lucide) lucide.createIcons();
+  // Matikan saran riwayat isian browser di setiap kolom teks
+  for (const field of document.querySelectorAll('input:not([type="file"]):not([type="checkbox"]), textarea'))
+    field.setAttribute('autocomplete', 'off');
   $('homeLink').href = baseUrl();
   const params = new URLSearchParams(location.search);
   const room = (params.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16);

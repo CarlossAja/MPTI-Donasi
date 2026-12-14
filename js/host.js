@@ -1,4 +1,4 @@
-// Aksi Dana — Mode panitia: data sesi, keputusan verifikasi, siaran, panel kontrol
+// SiarDana — Mode panitia: data sesi, keputusan verifikasi, siaran, panel kontrol
 'use strict';
 
 // =====================================================================
@@ -36,6 +36,7 @@ function publicState() {
     count: state.donations.length,
     donations: state.donations.slice(-FEED_LIMIT).reverse(),
     closed: false,
+    ai: aiEnabled(),
   };
 }
 
@@ -109,7 +110,7 @@ async function startRelayHost() {
       const msg = await unseal(s.key, env);         // gagal dekripsi -> pesan diabaikan
       if (!known) { if (relaySessions.size >= 500) return; relaySessions.set(cid, s); }
       s.seen = Date.now();
-      const reply = handle(msg);
+      const reply = await handle(msg);
       if (reply) relaySend(cid, s, reply);
       hostBadge();
     } catch {}
@@ -132,7 +133,7 @@ function startPeer(attempt = 0) {
   peer.on('open', hostBadge);
   peer.on('connection', (conn) => {
     conn.on('open', () => { conns.add(conn); conn.send({ t: 'state', pub: publicState() }); hostBadge(); });
-    conn.on('data', (msg) => { const reply = handle(msg); if (reply && conn.open) conn.send(reply); });
+    conn.on('data', (msg) => Promise.resolve(handle(msg)).then((reply) => { if (reply && conn.open) conn.send(reply); }));
     const drop = () => { conns.delete(conn); hostBadge(); };
     conn.on('close', drop);
     conn.on('error', drop);
@@ -205,47 +206,142 @@ function handle(msg) {
   const sim = mostSimilar(dhash);
   const simPct = sim ? Math.round(sim.sim * 100) : 0;
 
-  if (msg.t === 'precheck') {
-    if (sim && !sim.entry.ref)
-      return reject(2, `Gambar ${simPct}% mirip dengan bukti transfer yang sudah tercatat.`);
-    return verdict({ ok: true, similar: sim ? simPct : 0 });
-  }
+  // Gambar mirip belum tentu duplikat (struk dari aplikasi bank yang sama tampak serupa):
+  // keputusan akhirnya menunggu isi struk dibaca pada tahap berikutnya.
+  if (msg.t === 'precheck') return verdict({ ok: true, similar: sim ? simPct : 0, ai: aiEnabled() });
 
   // ---- t === 'donate' ----
-  const ref = d.ref ? clip(d.ref, 32).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
+  const ctx = { d, sha, amount, name, base, sim, simPct, reject, verdict };
+  if (!aiEnabled()) return settle(ctx, null);
+
+  // Verifikasi AI aktif: struk dianalisis Gemini di tab panitia ini
+  const image = typeof d.image === 'string' && d.image.startsWith('data:image/jpeg;base64,') && d.image.length < 700000 ? d.image : null;
+  if (image) {
+    return analyzeReceipt(image).then(
+      (ai) => settle(ctx, ai),
+      (err) => {
+        // Gemini gagal (kuota, jaringan, kunci): donatur dipersilakan memakai OCR lokal
+        aiFailedAt = Date.now();
+        renderAiStatus('Gemini gagal: ' + err.message + ' Sementara memakai OCR lokal.', 'err');
+        return verdict({ ok: false, fallback: true, reason: 'Analisis AI sedang tidak tersedia.' });
+      });
+  }
+  // Tanpa gambar hanya diterima sesaat setelah Gemini gagal, agar AI tidak bisa dilewati begitu saja
+  if (Date.now() - aiFailedAt > 120000)
+    return verdict({ ok: false, layer: 0, reason: 'Panitia memakai verifikasi AI. Muat ulang halaman, lalu kirim lagi.' });
+  return settle(ctx, null);
+}
+
+// Keputusan akhir atas satu donasi. `ai` berisi hasil Gemini, atau null bila memakai OCR lokal.
+function settle({ d, sha, amount, name, base, sim, simPct, reject, verdict }, ai) {
+  // (diperiksa ulang karena analisis AI butuh waktu; berkas yang sama bisa masuk bersamaan)
+  if (registry().some((a) => a.sha === sha))
+    return reject(1, 'Berkas bukti identik 100% dengan bukti transfer yang sudah tercatat.');
+
   const thumb = typeof d.thumb === 'string' && d.thumb.startsWith('data:image/jpeg;base64,') && d.thumb.length < 80000 ? d.thumb : null;
-  const extra = { ref, thumb };
+  const tidy = (v) => (v ? clip(v, 32).toUpperCase().replace(/[^A-Z0-9]/g, '') : '') || null;
+  let ref, rawIds, amts, ocr;
+  if (ai) {
+    ref = tidy(ai.reference);
+    const stamp = String(ai.datetime || '').replace(/\D/g, '');
+    rawIds = [ref && normId(ref), stamp.length >= 12 && 'T' + stamp.slice(0, 14)].filter(Boolean);
+    amts = ai.amount ? [ai.amount] : [];
+    ocr = ai.amount === amount ? 'match' : 'mismatch';
+  } else {
+    ref = tidy(d.ref);
+    rawIds = Array.isArray(d.ids) ? d.ids : [];
+    amts = (Array.isArray(d.amts) ? d.amts : []).filter(Number.isSafeInteger).slice(0, 30);
+    ocr = d.ocr;
+  }
+  // Identitas transaksi; rekening tujuan dan nominal dibuang karena bukan pembeda
+  const skip = [normId(state.cfg.accNo), normId(String(amount))];
+  const ids = rawIds.filter((t) => typeof t === 'string' && /^[A-Z0-9]{6,33}$/.test(t) && !skip.includes(t)).slice(0, 16);
+  const extra = { ref, thumb, ids, amts, engine: ai ? 'gemini' : 'ocr' };
+  const sameRef = (a) => !!(ref && a.ref && idEq(normId(ref), normId(a.ref)));
+  // Semua identitas pada struk ini sudah ada pada struk lain -> transaksi yang sama
+  const sameTxn = (a) => ids.length > 0 && Array.isArray(a.ids) && a.ids.length > 0 && ids.every((t) => a.ids.some((u) => idEq(t, u)));
 
   if (!Number.isSafeInteger(amount) || amount < MIN_NOMINAL || amount > MAX_NOMINAL)
     return reject(0, 'Nominal tidak valid (minimal ' + rp(MIN_NOMINAL) + ').', extra);
 
-  let note = '';
+  let note = ai ? 'AI Gemini: ' : 'OCR lokal: ';
+  let review = false;
+
+  // Lapis 3 (AI) — pemeriksaan yang hanya bisa dilakukan dengan membaca struk secara utuh
+  if (ai) {
+    if (!ai.is_receipt) return reject(3, 'Gambar tidak dikenali sebagai bukti transfer.', extra);
+    if (!ai.status_success) return reject(3, 'Struk tidak menunjukkan transaksi yang berhasil.', extra);
+
+    const dest = destMatches(ai.dest_account, state.cfg.accNo);
+    if (dest === false)
+      return reject(3, `Rekening tujuan pada struk (${ai.dest_account}) bukan rekening acara ini.`, extra);
+    if (dest === null) { review = true; note += 'rekening tujuan tidak terbaca; '; }
+
+    if (aiCfg.strictDate && /^\d{4}-\d{2}-\d{2}/.test(ai.datetime || '')) {
+      const eventDay = new Date(state.createdAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
+      if (ai.datetime.slice(0, 10) < eventDay)
+        return reject(3, `Tanggal struk (${ai.datetime.slice(0, 10)}) lebih lama daripada tanggal acara dibuat.`, extra);
+    }
+
+    const why = ai.tamper_reasons ? ' ' + ai.tamper_reasons : '';
+    if (!ai.amount_consistent)
+      return reject(3, 'Nominal pada struk tidak konsisten antarbagian; terindikasi diedit.' + why, { ...extra, edited: true });
+    if (ai.tamper_score >= AI_TAMPER_REJECT)
+      return reject(3, `Struk terindikasi diedit (skor ${ai.tamper_score}/100).` + why, { ...extra, edited: true });
+    if (ai.tamper_score >= AI_TAMPER_REVIEW) { review = true; note += `indikasi editan ${ai.tamper_score}/100${why ? ' (' + why.trim() + ')' : ''}; `; }
+  }
+
+  // Lapis 3 — tidak ada nomor referensi/ID transaksi yang terbaca: struk tidak bisa dibedakan
+  // dari struk lain, jadi tidak bisa dipastikan belum pernah dipakai
+  if (ocr === 'match' && !ref && ids.length === 0)
+    return reject(3, 'Nomor referensi atau ID transaksi pada struk tidak terbaca.', extra);
+
   if (sim) {
-    // Struk dari aplikasi bank yang sama bisa tampak mirip: hanya lolos bila nomor referensinya terbaca dan berbeda
-    if (!ref || !sim.entry.ref || ref === sim.entry.ref)
+    // Struk dari aplikasi bank yang sama bisa tampak mirip: hanya lolos bila identitas transaksinya
+    // (nomor referensi atau deret ID lain) terbaca di kedua struk dan terbukti berbeda
+    const e = sim.entry;
+    const refDiffers = !!(ref && e.ref) && !sameRef(e);
+    const idsDiffer = ids.length > 0 && Array.isArray(e.ids) && e.ids.length > 0 && !sameTxn(e);
+    if (sameRef(e) || sameTxn(e) || !(refDiffers || idsDiffer))
       return reject(2, `Gambar ${simPct}% mirip dengan bukti transfer yang sudah tercatat.`, extra);
-    note = `Mirip visual ${simPct}% dengan struk lain, tetapi nomor referensi berbeda. `;
+    review = true;
+    note += `mirip visual ${simPct}% dengan struk lain tetapi identitas transaksinya berbeda; `;
   }
 
   // Lapis 3 — nomor referensi sudah pernah dipakai
-  if (ref && registry().some((a) => a.ref === ref))
+  if (registry().some(sameRef))
     return reject(3, `Nomor referensi ${ref} sudah pernah tercatat.`, extra);
 
-  // Lapis 3 — nominal di formulir tidak ada pada struk
-  if (d.ocr === 'mismatch')
-    return reject(3, `Nominal ${rp(amount)} di formulir tidak cocok dengan nominal pada struk.`, extra);
+  // Lapis 3 — identitas transaksi (ID, rekening, jam) sama dengan donasi yang sudah diterima
+  if (registry().some(sameTxn))
+    return reject(3, 'Identitas transaksi pada struk ini sama dengan struk yang sudah tercatat.', extra);
+
+  // Lapis 3 — struk yang sama pernah ditolak, lalu dikirim lagi dengan nominal yang sebelumnya tidak ada
+  // (berkas yang persis sama dengan kiriman sebelumnya bukan hasil edit, jadi boleh dicoba lagi;
+  //  kiriman yang sudah dicap "diedit" tidak dipakai sebagai pembanding)
+  const seenBefore = state.audit.some((a) => a.sha === sha);
+  const edited = !seenBefore && state.audit.some((a) =>
+    a.status === 'rejected' && !a.edited && a.sha && Array.isArray(a.amts) && a.amts.length > 0 &&
+    !a.amts.includes(amount) && (sameTxn(a) || sameRef(a)));
+  if (edited)
+    return reject(3, `Struk ini pernah dikirim tanpa nominal ${rp(amount)}; angkanya terindikasi diedit.`, { ...extra, edited: true });
+
+  // Lapis 3 — nominal di formulir tidak sama dengan nominal pada struk
+  if (ocr === 'mismatch')
+    return reject(3, ai && ai.amount
+      ? `Nominal di formulir (${rp(amount)}) tidak sama dengan nominal pada struk (${rp(ai.amount)}).`
+      : `Nominal ${rp(amount)} di formulir tidak cocok dengan nominal pada struk.`, extra);
 
   // Lapis 3 — struk tidak dapat dibaca sama sekali, jadi nominal tidak bisa dipastikan
-  if (d.ocr !== 'match')
+  if (ocr !== 'match')
     return reject(3, 'Teks struk tidak dapat dibaca, sehingga nominal tidak bisa diperiksa.', extra);
 
-  let status = 'valid';
-  note += 'Nominal cocok dengan struk.';
-  if (sim) status = 'review';
+  note += ai ? 'nominal, status, dan rekening tujuan cocok.' : 'nominal cocok dengan struk.';
   if (!ref) note += ' No. referensi tidak terbaca.';
+  const status = review ? 'review' : 'valid';
 
-  addDonation({ name, amount, message: clip(d.message, 200), source: 'publik' }, { ...base, ...extra, status, layer: 0, note: note.trim() });
-  return verdict({ ok: true, status, note: note.trim() });
+  addDonation({ name, amount, message: clip(d.message, 200), source: 'publik' }, { ...base, ...extra, status, layer: 0, note });
+  return verdict({ ok: true, status, note });
 }
 
 // ---------- Log audit ----------
@@ -260,11 +356,22 @@ const STATUS = {
 function renderAudit() {
   const rows = state.audit.slice().reverse();
   $('auditEmpty').hidden = rows.length > 0;
+  const tally = (status) => rows.filter((a) => a.status === status).length;
+  $('auditTiles').innerHTML = [
+    ['Valid', tally('valid'), 'text-emerald-800'],
+    ['Perlu tinjauan', tally('review'), 'text-amber-800'],
+    ['Ditolak', tally('rejected'), 'text-red-700'],
+    ['Manual', tally('manual'), 'text-slate-800'],
+  ].map(([label, n, tone]) => `
+    <div class="rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
+      <dd class="text-2xl font-extrabold tabular-nums ${tone}">${n}</dd>
+      <dt class="text-sm text-slate-700">${label}</dt>
+    </div>`).join('');
   $('auditRows').innerHTML = rows.map((a) => {
     const [label, tone] = STATUS[a.status] || STATUS.manual;
     const layer = a.status === 'rejected' && a.layer ? ` · Lapis ${a.layer}` : '';
     const active = a.donationId && state.donations.some((d) => d.id === a.donationId);
-    return `<tr class="border-b border-slate-200 align-top">
+    return `<tr class="border-b border-slate-100 align-top">
       <td class="py-2.5 pr-3 tabular-nums text-slate-700">${jam(a.ts)}</td>
       <td class="max-w-[10rem] break-words py-2.5 pr-3 font-semibold">${esc(a.name)}</td>
       <td class="whitespace-nowrap py-2.5 pr-3 font-bold tabular-nums">${a.amount ? rp(a.amount) : '—'}</td>
@@ -307,8 +414,7 @@ function startHost(initial) {
     const msg = e.data || {};
     if (msg.dir === 'probe') return bc.postMessage({ dir: 'probe-ack' });
     if (msg.dir !== 'c2h') return;
-    const reply = handle(msg);
-    if (reply) bc.postMessage({ dir: 'h2c', ...reply });
+    Promise.resolve(handle(msg)).then((reply) => { if (reply && bc) bc.postMessage({ dir: 'h2c', ...reply }); });
   };
   addEventListener('pagehide', () => bc && bc.postMessage({ dir: 'h2c', t: 'bye' }));
 
@@ -335,26 +441,36 @@ async function closeSession() {
 }
 
 function initHostUi() {
+  renderAiStatus();
   bindNominal($('fTarget'));
   bindNominal($('mAmount'));
+
+  // Pilihan "Lainnya…" memunculkan kolom untuk mengetik nama bank yang tidak ada di daftar
+  $('fBank').addEventListener('change', () => {
+    const other = $('fBank').value === '__lain';
+    $('fBankOther').hidden = !other;
+    if (other) $('fBankOther').focus();
+    fieldError('fBank', '');
+  });
 
   $('setupForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = (id) => $(id).value.trim();
     const target = parseNominal(v('fTarget'));
     const accNo = v('fAccNo').replace(/[\s-]/g, '');
+    const bank = v('fBank') === '__lain' ? v('fBankOther') : v('fBank');
     const ok = [
       fieldError('fOrganizer', v('fOrganizer') ? '' : 'Nama pengelola wajib diisi.'),
       fieldError('fEvent', v('fEvent') ? '' : 'Nama acara wajib diisi.'),
       fieldError('fTarget', target.error ? target.error.replace('Nominal', 'Target dana') : ''),
-      fieldError('fBank', v('fBank') ? '' : 'Nama bank wajib diisi.'),
+      fieldError('fBank', bank ? '' : v('fBank') === '__lain' ? 'Ketik nama bank.' : 'Pilih bank terlebih dahulu.'),
       fieldError('fAccNo', /^\d{5,20}$/.test(accNo) ? '' : 'Nomor rekening harus 5–20 digit angka.'),
       fieldError('fAccName', v('fAccName') ? '' : 'Nama pemilik rekening wajib diisi.'),
     ].every(Boolean);
     if (!ok) { const bad = document.querySelector('#setupForm [aria-invalid="true"]'); if (bad) bad.focus(); return; }
     startHost({
       room: uid(8),
-      cfg: cleanCfg({ organizer: v('fOrganizer'), event: v('fEvent'), target: target.value, bank: v('fBank'), accNo, accName: v('fAccName') }),
+      cfg: cleanCfg({ organizer: v('fOrganizer'), event: v('fEvent'), target: target.value, bank, accNo, accName: v('fAccName') }),
       createdAt: Date.now(), donations: [], audit: [],
     });
     scrollTo({ top: 0 });

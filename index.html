@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aksi Dana — Sistem Donasi Live</title>
-  <meta name="description" content="Aksi Dana: Sistem Donasi Live untuk Acara Penggalangan Dana Sosial">
+  <title>SiarDana — Sistem Donasi Live</title>
+  <meta name="description" content="SiarDana: Sistem Donasi Live untuk Acara Penggalangan Dana Sosial">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#065f46">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,99 +29,487 @@
 
   <style type="text/tailwindcss">
     [hidden] { display: none !important; }
-    .card { @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6; }
-    .card-title { @apply mb-4 flex items-center gap-2 text-lg font-bold text-slate-900; }
-    .label { @apply mb-1.5 block text-sm font-semibold text-slate-800; }
-    .input { @apply block min-h-[44px] w-full rounded-xl border border-slate-500 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-500; }
-    .input:focus-visible, .btn:focus-visible, a:focus-visible, input[type="checkbox"]:focus-visible { @apply outline outline-[3px] outline-offset-2 outline-amber-600; }
-    .input[aria-invalid="true"] { @apply border-2 border-red-700; }
-    .hint { @apply mt-1 text-sm text-slate-600; }
-    .err { @apply mt-1 text-sm font-semibold text-red-700; }
-    .btn { @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-base font-semibold transition; }
-    .btn-primary { @apply bg-emerald-700 text-white hover:bg-emerald-800; }
-    .btn-outline { @apply border border-slate-500 bg-white text-slate-900 hover:bg-slate-100; }
-    .btn-danger { @apply border border-red-700 bg-white text-red-700 hover:bg-red-50; }
-    .btn-sm { @apply min-h-[40px] px-3 py-1.5 text-sm; }
-    .btn:disabled { @apply cursor-not-allowed opacity-60; }
-    .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold; }
-    .feed-new { animation: feedflash 2.6s ease-out; }
+
+    /* Latar: abu sangat muda dengan semburat hijau tipis di bagian atas */
+    body {
+      background-color: #f6f7f5;
+      background-image: radial-gradient(64rem 26rem at 50% -8rem, rgba(16, 185, 129, 0.10), transparent 70%);
+      background-repeat: no-repeat;
+    }
+    h1, h2, h3 { text-wrap: balance; }
+
+    /* Kartu */
+    .card {
+      @apply rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -14px rgba(15, 23, 42, 0.14);
+    }
+    .card-title {
+      @apply mb-4 flex items-center gap-3 text-lg font-bold text-slate-900;
+    }
+    .card-title > svg {
+      @apply h-9 w-9 flex-none rounded-xl bg-emerald-50 p-2 text-emerald-700;
+    }
+    .card-title > svg[data-lucide="power"] { background-color: #fef2f2; color: #b91c1c; }
+
+    /* Formulir */
+    .label {
+      @apply mb-1.5 block text-sm font-semibold text-slate-800;
+    }
+    .input {
+      @apply block min-h-[46px] w-full rounded-xl border border-slate-500 bg-white px-3.5 py-2.5 text-base text-slate-900 transition-colors placeholder:text-slate-500 hover:border-slate-700;
+    }
+    .input:disabled {
+      @apply bg-slate-100 text-slate-600;
+    }
+    .input[aria-invalid="true"] {
+      @apply border-2 border-red-700;
+    }
+    .hint {
+      @apply mt-1.5 text-sm text-slate-600;
+    }
+    .err {
+      @apply mt-1.5 text-sm font-semibold text-red-700;
+    }
+    :focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+
+    /* Tombol */
+    .btn {
+      @apply inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-base font-semibold transition;
+    }
+    .btn:active { transform: scale(0.985); }
+    .btn-primary {
+      @apply bg-emerald-700 text-white hover:bg-emerald-800;
+      box-shadow: 0 1px 2px rgba(6, 78, 59, 0.25), 0 6px 14px -8px rgba(6, 78, 59, 0.55);
+    }
+    .btn-outline {
+      @apply border border-slate-400 bg-white text-slate-900 hover:border-slate-600 hover:bg-slate-50;
+    }
+    .btn-danger {
+      @apply border border-red-700 bg-white text-red-700 hover:bg-red-50;
+    }
+    .btn-sm {
+      @apply min-h-[40px] rounded-lg px-3 py-1.5 text-sm;
+    }
+    .btn:disabled {
+      @apply cursor-not-allowed opacity-60;
+    }
+    .chip {
+      @apply min-h-[40px] cursor-pointer rounded-full border border-slate-400 bg-white px-3.5 py-1.5 text-sm font-semibold text-slate-800 transition hover:border-emerald-700 hover:bg-emerald-50;
+    }
+    .chip[aria-pressed="true"] {
+      @apply border-emerald-700 bg-emerald-700 text-white;
+    }
+    .badge {
+      @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold;
+    }
+
+    /* Langkah bernomor di formulir donatur */
+    .step {
+      @apply flex items-center gap-2.5 text-sm font-bold text-slate-900;
+    }
+    .step > span {
+      @apply grid h-6 w-6 flex-none place-items-center rounded-full bg-emerald-700 text-xs text-white;
+    }
+
+    /* Area unggah bukti */
+    .dropzone {
+      @apply flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed border-slate-400 bg-slate-50 px-4 py-5 text-center transition hover:border-emerald-700 hover:bg-emerald-50;
+    }
+    .dropzone:focus-within { outline: 3px solid #b45309; outline-offset: 2px; }
+    .dropzone:has(input[aria-invalid="true"]) {
+      @apply border-red-700 bg-red-50;
+    }
+
+    /* Hero */
+    .hero { background: linear-gradient(135deg, #047857 0%, #065f46 52%, #064e3b 100%); box-shadow: 0 22px 44px -22px rgba(6, 78, 59, 0.55); }
+    .hero::before { content: ""; position: absolute; top: -7rem; right: -5rem; width: 20rem; height: 20rem; border-radius: 9999px; background: rgba(110, 231, 183, 0.16); filter: blur(48px); pointer-events: none; }
+    .stat {
+      @apply flex items-center gap-3 rounded-2xl bg-white/10 px-3.5 py-3 ring-1 ring-white/15;
+    }
+    .stat svg {
+      @apply h-5 w-5 flex-none text-amber-300;
+    }
+    .stat b {
+      @apply block break-words text-lg font-extrabold leading-tight tabular-nums;
+    }
+    .stat small {
+      @apply block text-xs text-emerald-50;
+    }
+
+    /* Feed */
+    .avatar {
+      @apply grid h-11 w-11 flex-none place-items-center rounded-full text-sm font-bold;
+    }
+    .feed-new { animation: feedflash 2.8s ease-out; }
     @keyframes feedflash { from { background: #d1fae5; } to { background: transparent; } }
-    .dot-live { animation: dotpulse 1.6s infinite; }
-    @keyframes dotpulse { 50% { opacity: .3; } }
+    .dot-live { animation: dotpulse 1.8s ease-in-out infinite; }
+    @keyframes dotpulse { 50% { opacity: .35; } }
+    .rise { animation: rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
     /* Tahapan pemindaian AI di dalam SweetAlert2 */
-    .scan { @apply m-0 list-none space-y-3 p-0 text-left; }
-    .scan li { @apply flex items-start gap-3 text-slate-900; }
-    .scan .ic { @apply mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full border-2 border-slate-400 text-xs font-bold; }
-    .scan b { @apply block text-sm font-semibold; }
-    .scan small { @apply block break-words text-xs text-slate-600; }
-    .scan li[data-s="run"] .ic { @apply animate-spin border-emerald-700 border-t-transparent; }
-    .scan li[data-s="ok"] .ic { @apply border-emerald-700 bg-emerald-700 text-white; }
+    .scan {
+      @apply m-0 list-none space-y-2.5 p-0 text-left;
+    }
+    .scan li {
+      @apply flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-slate-900 transition-colors;
+    }
+    .scan .ic {
+      @apply mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full border-2 border-slate-400 text-xs font-bold;
+    }
+    .scan b {
+      @apply block text-sm font-semibold;
+    }
+    .scan small {
+      @apply block break-words text-xs text-slate-600;
+    }
+    .scan li[data-s="run"] {
+      @apply border-emerald-600 bg-emerald-50;
+    }
+    .scan li[data-s="run"] .ic {
+      @apply animate-spin border-emerald-700 border-t-transparent;
+    }
+    .scan li[data-s="ok"] .ic {
+      @apply border-emerald-700 bg-emerald-700 text-white;
+    }
     .scan li[data-s="ok"] .ic::before { content: "✓"; }
-    .scan li[data-s="warn"] .ic { @apply border-amber-700 bg-amber-100 text-amber-900; }
+    .scan li[data-s="warn"] {
+      @apply border-amber-600 bg-amber-50;
+    }
+    .scan li[data-s="warn"] .ic {
+      @apply border-amber-700 bg-amber-100 text-amber-900;
+    }
     .scan li[data-s="warn"] .ic::before { content: "!"; }
-    .scan li[data-s="fail"] .ic { @apply border-red-700 bg-red-700 text-white; }
+    .scan li[data-s="fail"] {
+      @apply border-red-600 bg-red-50;
+    }
+    .scan li[data-s="fail"] .ic {
+      @apply border-red-700 bg-red-700 text-white;
+    }
     .scan li[data-s="fail"] .ic::before { content: "✕"; }
-    .swal2-popup { font-family: "Plus Jakarta Sans", system-ui, sans-serif; border-radius: 1rem; }
+    .swal2-popup { font-family: "Plus Jakarta Sans", system-ui, sans-serif; border-radius: 1.5rem; }
+
+    /* ================= Latar 3D =================
+       Lapisan dekoratif di belakang semua konten: lantai kisi berperspektif,
+       bola, cincin, dan kubus yang melayang pelan. Warnanya pucat agar teks tetap terbaca. */
+    #bg3d {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
+      perspective: 900px;
+      --mx: 0;
+      --my: 0;
+    }
+    .bg-grid {
+      position: absolute;
+      left: -30%;
+      right: -30%;
+      bottom: -6%;
+      height: 52%;
+      background-image:
+        linear-gradient(rgba(4, 120, 87, 0.13) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(4, 120, 87, 0.13) 1px, transparent 1px);
+      background-size: 56px 56px;
+      transform: rotateX(64deg);
+      transform-origin: 50% 100%;
+      -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 82%);
+      mask-image: linear-gradient(to top, #000 0%, transparent 82%);
+      animation: gridmove 16s linear infinite;
+    }
+    @keyframes gridmove {
+      to { background-position: 0 56px, 0 0; }
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #a7f3d0 30%, #34d399 66%, #059669 100%);
+      box-shadow: inset -16px -20px 36px rgba(6, 95, 70, 0.32), 0 28px 50px -22px rgba(6, 95, 70, 0.4);
+      animation: floaty 13s ease-in-out infinite;
+    }
+    .orb-a { width: 190px; height: 190px; top: 15%; left: -70px; opacity: 0.30; translate: calc(var(--mx) * -22px) calc(var(--my) * -22px); }
+    .orb-b {
+      width: 150px; height: 150px; bottom: 12%; right: -45px; opacity: 0.26; animation-delay: -5s;
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #fde68a 32%, #fbbf24 68%, #d97706 100%);
+      box-shadow: inset -14px -18px 32px rgba(146, 64, 14, 0.28), 0 26px 46px -22px rgba(146, 64, 14, 0.35);
+      translate: calc(var(--mx) * 28px) calc(var(--my) * 28px);
+    }
+    .orb-c { width: 62px; height: 62px; top: 21%; right: 11%; opacity: 0.38; animation-delay: -9s; translate: calc(var(--mx) * 40px) calc(var(--my) * 40px); }
+    @keyframes floaty {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-22px) scale(1.03); }
+    }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 12px solid rgba(16, 185, 129, 0.16);
+      border-top-color: rgba(5, 150, 105, 0.34);
+      animation: ringspin 24s linear infinite;
+    }
+    .ring-a { width: 240px; height: 240px; top: -70px; right: -50px; translate: calc(var(--mx) * 16px) calc(var(--my) * 16px); }
+    .ring-b { width: 120px; height: 120px; bottom: 24%; left: 5%; border-width: 8px; animation-duration: 18s; animation-direction: reverse; translate: calc(var(--mx) * -30px) calc(var(--my) * -30px); }
+    @keyframes ringspin {
+      from { transform: rotateX(62deg) rotateY(0deg) rotateZ(0deg); }
+      to { transform: rotateX(62deg) rotateY(360deg) rotateZ(360deg); }
+    }
+
+    .cube {
+      position: absolute;
+      top: 64%;
+      right: 7%;
+      width: 54px;
+      height: 54px;
+      transform-style: preserve-3d;
+      animation: cubespin 28s linear infinite;
+      translate: calc(var(--mx) * 34px) calc(var(--my) * 34px);
+    }
+    .cube i {
+      position: absolute;
+      inset: 0;
+      border-radius: 7px;
+      border: 1.5px solid rgba(5, 150, 105, 0.38);
+      background: rgba(167, 243, 208, 0.20);
+    }
+    .cube i:nth-child(1) { transform: translateZ(27px); }
+    .cube i:nth-child(2) { transform: rotateY(180deg) translateZ(27px); }
+    .cube i:nth-child(3) { transform: rotateY(90deg) translateZ(27px); }
+    .cube i:nth-child(4) { transform: rotateY(-90deg) translateZ(27px); }
+    .cube i:nth-child(5) { transform: rotateX(90deg) translateZ(27px); }
+    .cube i:nth-child(6) { transform: rotateX(-90deg) translateZ(27px); }
+    @keyframes cubespin {
+      from { transform: rotateX(-22deg) rotateY(0deg); }
+      to { transform: rotateX(-22deg) rotateY(360deg); }
+    }
+
+    /* Layar sempit: konten memenuhi lebar, jadi hiasan dikurangi */
+    @media (max-width: 1100px) {
+      .ring-b, .cube, .orb-c { display: none; }
+      .orb-a { width: 130px; height: 130px; left: -60px; opacity: 0.22; }
+      .orb-b { width: 110px; height: 110px; right: -50px; opacity: 0.20; }
+      .ring-a { width: 170px; height: 170px; }
+    }
+
+    /* Hero miring mengikuti kursor (sudutnya diisi oleh js/fx.js, maksimal 3 derajat) */
+    .hero {
+      transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+      transition: transform .25s ease-out;
+    }
+
+    /* ================= Sentuhan desain & efek hover =================
+       Semua efek halus dan singkat. Efek "terangkat" hanya aktif di perangkat
+       yang punya kursor, supaya tidak tersangkut di layar sentuh. */
+    html { scroll-behavior: smooth; }
+    ::selection { background: #a7f3d0; color: #064e3b; }
+
+    /* Kartu: bayangan dan garis tepi menguat saat disorot */
+    .card { transition: box-shadow .25s ease, border-color .25s ease; }
+    .card-title > svg { transition: background-color .25s ease, transform .25s ease; }
+
+    /* Kolom isian: garis hijau dan cincin lembut saat aktif */
+    .input { transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+    .input:focus { border-color: #047857; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16); }
+    .input[aria-invalid="true"]:focus { border-color: #b91c1c; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.14); }
+
+    /* Tombol */
+    .btn { transition: transform .15s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease; }
+    .btn svg { transition: transform .2s ease; }
+    .chip { transition: transform .15s ease, background-color .2s ease, border-color .2s ease, color .2s ease; }
+
+    /* Hero: pola titik tipis di sisi kanan dan kilau pelan pada progress bar */
+    .hero > div { z-index: 1; }
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1.5px);
+      background-size: 18px 18px;
+      -webkit-mask-image: linear-gradient(115deg, transparent 35%, #000 100%);
+      mask-image: linear-gradient(115deg, transparent 35%, #000 100%);
+    }
+    #progressFill { position: relative; overflow: hidden; }
+    #progressFill::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+      transform: translateX(-100%);
+      animation: sheen 3.2s ease-in-out infinite;
+    }
+    @keyframes sheen {
+      0%, 55% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    .stat { transition: background-color .2s ease, transform .2s ease; }
+
+    /* Feed dan tabel */
+    #feed > li { transition: background-color .2s ease; }
+    #feed > li .avatar { transition: transform .2s ease; }
+    #auditRows > tr { transition: background-color .15s ease; }
+    #auditTiles > div { transition: box-shadow .2s ease, background-color .2s ease; }
+
+    /* Halaman awal: garis bawah lembut pada kata kunci judul */
+    #setup h1 span {
+      background-image: linear-gradient(transparent 68%, #d1fae5 68%);
+      border-radius: 2px;
+    }
+    #setup ul > li > span { transition: background-color .2s ease, transform .2s ease; }
+
+    /* Judul panel panitia: batang aksen kecil */
+    #panelTitle { display: flex; align-items: center; gap: .65rem; }
+    #panelTitle::before { content: ""; width: 5px; height: 1.4em; border-radius: 9999px; background: #047857; }
+
+    #homeLink > span { transition: transform .25s ease; }
+    #qr { transition: box-shadow .25s ease, transform .25s ease; }
+    .dropzone svg { transition: transform .2s ease; }
+    #donorCard div:has(> p > #bankName) { transition: border-color .2s ease, box-shadow .2s ease; }
+
+    @media (hover: hover) {
+      .card:hover { border-color: #a7f3d0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 18px 36px -16px rgba(6, 95, 70, 0.22); }
+      .card:hover > .card-title > svg,
+      .card:hover > div > .card-title > svg { background-color: #d1fae5; }
+      .card:hover > .card-title > svg[data-lucide="power"] { background-color: #fee2e2; }
+
+      .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(6, 78, 59, 0.25), 0 12px 22px -10px rgba(6, 78, 59, 0.6); }
+      .btn-primary:hover:not(:disabled) svg { transform: scale(1.12); }
+      .btn-outline:hover:not(:disabled) { border-color: #047857; color: #065f46; background-color: #f0fdf4; }
+      .btn-danger:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12); }
+      .chip:hover { transform: translateY(-1px); }
+
+      .stat:hover { background-color: rgba(255, 255, 255, 0.16); transform: translateY(-2px); }
+
+      #feed > li:hover { background-color: #f8fafc; }
+      #feed > li:hover .avatar { transform: scale(1.07); }
+      #auditRows > tr:hover { background-color: #f8fafc; }
+      #auditTiles > div:hover { background-color: #ffffff; box-shadow: 0 0 0 1px #6ee7b7, 0 8px 18px -12px rgba(6, 95, 70, 0.35); }
+
+      #setup ul > li:hover > span { background-color: #d1fae5; transform: translateX(2px); }
+      #homeLink:hover > span { transform: rotate(-8deg) scale(1.05); }
+      #qr:hover { transform: scale(1.02); box-shadow: 0 10px 24px -12px rgba(15, 23, 42, 0.3); }
+      .dropzone:hover svg { transform: translateY(-3px); }
+      #donorCard div:has(> p > #bankName):hover { border-color: #34d399; box-shadow: 0 8px 20px -14px rgba(6, 95, 70, 0.45); }
+      #hostHintLink:hover { color: #064e3b; }
+    }
 
     @media (prefers-reduced-motion: reduce) {
-      *, *::before { animation: none !important; transition: none !important; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
     }
   </style>
 </head>
 
-<body class="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
+<body class="min-h-screen font-sans text-slate-900 antialiased">
+  <!-- Latar 3D dekoratif (lihat blok "Latar 3D" di <style> dan js/fx.js) -->
+  <div id="bg3d" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+    <span class="ring ring-a"></span>
+    <span class="ring ring-b"></span>
+    <span class="cube"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  </div>
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:font-semibold">Lewati ke konten</a>
 
-  <header class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-4">
-    <a href="./" id="homeLink" class="flex items-center gap-2 rounded-lg text-lg font-extrabold text-slate-900">
-      <span class="grid h-9 w-9 place-items-center rounded-xl bg-emerald-700 text-white"><i data-lucide="heart-handshake" class="h-5 w-5"></i></span>
-      Aksi Dana
-    </a>
-    <span id="connBadge" class="badge bg-slate-200 text-slate-800" role="status" hidden></span>
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur">
+    <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+      <a href="./" id="homeLink" class="flex items-center gap-2.5 rounded-lg text-lg font-extrabold tracking-tight text-slate-900">
+        <span class="grid h-10 w-10 place-items-center rounded-2xl bg-emerald-700 text-white shadow-sm"><i data-lucide="heart-handshake" class="h-5 w-5"></i></span>
+        SiarDana
+      </a>
+      <span id="connBadge" class="badge bg-slate-200 text-slate-800" role="status" hidden></span>
+    </div>
   </header>
 
-  <main id="main" class="mx-auto max-w-5xl px-4 pb-16">
+  <main id="main" class="mx-auto max-w-5xl px-4 pb-20 pt-6">
     <noscript><p class="card">Aplikasi ini membutuhkan JavaScript.</p></noscript>
 
     <!-- ============ FORM INISIASI ACARA (HOST) ============ -->
-    <section id="setup" hidden class="mx-auto max-w-2xl">
-      <div class="pb-6 pt-4">
-        <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">Tampilkan progres donasi acara Anda secara langsung.</h1>
-        <p class="mt-3 text-slate-700">Isi data acara, bagikan link atau kode QR, dan setiap donasi langsung tampil di semua layar — tanpa pengumuman manual.</p>
+    <section id="setup" hidden class="rise grid items-start gap-8 pt-2 lg:grid-cols-2 lg:gap-12 lg:pt-8">
+      <div>
+        <p class="badge bg-emerald-100 text-emerald-900 ring-1 ring-emerald-700/20">Sistem Donasi Live</p>
+        <h1 class="mt-4 text-3xl font-extrabold leading-tight tracking-tight sm:text-[2.6rem]">Tampilkan progres donasi acara Anda <span class="text-emerald-700">secara langsung.</span></h1>
+        <p class="mt-4 max-w-xl text-lg text-slate-700">Isi data acara, bagikan link atau kode QR, dan setiap donasi langsung tampil di semua layar — tanpa pengumuman manual.</p>
+        <ul class="mt-7 space-y-4">
+          <li class="flex gap-3.5">
+            <span class="grid h-11 w-11 flex-none place-items-center rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="radio" class="h-5 w-5"></i></span>
+            <div><p class="font-bold">Real-time di semua layar</p><p class="text-slate-700">Total, progress bar, dan feed diperbarui otomatis dalam hitungan detik.</p></div>
+          </li>
+          <li class="flex gap-3.5">
+            <span class="grid h-11 w-11 flex-none place-items-center rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="shield-check" class="h-5 w-5"></i></span>
+            <div><p class="font-bold">Bukti transfer diperiksa berlapis</p><p class="text-slate-700">Struk yang dipakai ulang atau diedit ditolak sebelum masuk ke total.</p></div>
+          </li>
+          <li class="flex gap-3.5">
+            <span class="grid h-11 w-11 flex-none place-items-center rounded-xl bg-emerald-50 text-emerald-700"><i data-lucide="qr-code" class="h-5 w-5"></i></span>
+            <div><p class="font-bold">Bagikan lewat link &amp; kode QR</p><p class="text-slate-700">Donatur cukup memindai, tanpa aplikasi dan tanpa akun.</p></div>
+          </li>
+        </ul>
       </div>
-      <form id="setupForm" class="card space-y-4" novalidate>
-        <h2 class="card-title"><i data-lucide="calendar-heart" class="h-5 w-5 text-emerald-700"></i>Data acara</h2>
+
+      <form id="setupForm" class="card space-y-4" novalidate autocomplete="off">
+        <div>
+          <h2 class="text-xl font-extrabold">Mulai acara baru</h2>
+          <p class="hint mt-1">Semua kolom wajib diisi.</p>
+        </div>
         <div>
           <label class="label" for="fOrganizer">Nama pengelola</label>
-          <input class="input" id="fOrganizer" maxlength="60" autocomplete="organization" placeholder="Panitia Peduli Sukamaju">
+          <input class="input" id="fOrganizer" maxlength="60">
           <p class="err" id="fOrganizerErr" hidden></p>
         </div>
         <div>
           <label class="label" for="fEvent">Nama acara</label>
-          <input class="input" id="fEvent" maxlength="90" placeholder="Bantuan Banjir Desa Sukamaju">
+          <input class="input" id="fEvent" maxlength="90">
           <p class="err" id="fEventErr" hidden></p>
         </div>
         <div>
           <label class="label" for="fTarget">Target dana (Rp)</label>
-          <input class="input" id="fTarget" inputmode="numeric" placeholder="10.000.000" aria-describedby="fTargetErr">
+          <input class="input" id="fTarget" inputmode="numeric" aria-describedby="fTargetErr">
           <p class="err" id="fTargetErr" hidden></p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
           <div>
             <label class="label" for="fBank">Nama bank</label>
-            <input class="input" id="fBank" maxlength="30" placeholder="BCA">
+            <select class="input" id="fBank">
+              <option value="">Pilih bank</option>
+              <optgroup label="Bank">
+                <option>BCA</option>
+                <option>BRI</option>
+                <option>BNI</option>
+                <option>Mandiri</option>
+                <option>BSI</option>
+                <option>BTN</option>
+                <option>CIMB Niaga</option>
+                <option>Permata</option>
+                <option>Danamon</option>
+                <option>OCBC</option>
+                <option>Maybank</option>
+                <option>Bank Jago</option>
+                <option>SeaBank</option>
+                <option>Bank Muamalat</option>
+              </optgroup>
+              <optgroup label="Dompet digital">
+                <option>DANA</option>
+                <option>OVO</option>
+                <option>GoPay</option>
+                <option>ShopeePay</option>
+                <option>LinkAja</option>
+              </optgroup>
+              <option value="__lain">Lainnya…</option>
+            </select>
+            <input class="input mt-2" id="fBankOther" maxlength="30" aria-label="Nama bank lainnya" hidden>
             <p class="err" id="fBankErr" hidden></p>
           </div>
           <div>
             <label class="label" for="fAccNo">Nomor rekening</label>
-            <input class="input" id="fAccNo" inputmode="numeric" maxlength="24" placeholder="1234567890">
+            <input class="input" id="fAccNo" inputmode="numeric" maxlength="24">
             <p class="err" id="fAccNoErr" hidden></p>
           </div>
         </div>
         <div>
           <label class="label" for="fAccName">Atas nama</label>
-          <input class="input" id="fAccName" maxlength="60" placeholder="Panitia Peduli Sukamaju">
+          <input class="input" id="fAccName" maxlength="60">
           <p class="err" id="fAccNameErr" hidden></p>
         </div>
         <button class="btn btn-primary w-full" type="submit"><i data-lucide="radio" class="h-5 w-5"></i>Simpan &amp; mulai siaran</button>
@@ -129,31 +518,40 @@
     </section>
 
     <!-- ============ APLIKASI (HOST & DONATUR) ============ -->
-    <div id="app" hidden>
+    <div id="app" hidden class="rise">
       <div id="closedBanner" hidden class="mb-5 rounded-2xl border border-amber-700 bg-amber-50 p-4 font-semibold text-amber-900" role="status">
         Sesi acara telah ditutup oleh panitia. Terima kasih atas dukungan Anda.
       </div>
-      <p id="hostHint" hidden class="mb-5 rounded-2xl border border-slate-300 bg-white p-4 text-slate-800">
+      <p id="hostHint" hidden class="mb-5 rounded-2xl border border-slate-200 bg-white p-4 text-slate-800">
         Sesi panitia untuk acara ini tersimpan di browser ini. <a id="hostHintLink" class="font-semibold text-emerald-800 underline" href="./">Buka dasbor panitia</a>
       </p>
 
       <div class="grid gap-5 lg:grid-cols-5">
         <!-- Hero counter + progress -->
-        <section class="rounded-2xl bg-emerald-800 p-5 text-white shadow-sm sm:p-7 lg:col-span-3" aria-labelledby="evName">
-          <p class="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-emerald-50">
-            <span id="liveDot" class="h-2 w-2 rounded-full bg-emerald-50"></span><span id="liveText">Donasi live</span>
-          </p>
-          <h1 id="evName" class="mt-3 break-words text-2xl font-extrabold sm:text-3xl">Memuat acara…</h1>
-          <p id="evBy" class="mt-1 text-sm text-emerald-50"></p>
-          <p class="mt-6 text-sm font-semibold text-emerald-50">Total donasi terkumpul</p>
-          <p id="counter" class="break-words text-4xl font-extrabold tabular-nums tracking-tight sm:text-6xl">Rp 0</p>
-          <p id="targetText" class="mt-1 text-emerald-50"></p>
-          <div id="progress" class="mt-5 h-4 overflow-hidden rounded-full bg-emerald-950" role="progressbar" aria-label="Pencapaian target donasi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div id="progressFill" class="h-full w-0 rounded-full bg-amber-300 transition-[width] duration-1000 ease-out"></div>
-          </div>
-          <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            <span><b id="pct" class="tabular-nums">0%</b> tercapai</span>
-            <span><b id="count" class="tabular-nums">0</b> donasi</span>
+        <section class="hero relative overflow-hidden rounded-3xl p-6 text-white sm:p-8 lg:col-span-3" aria-labelledby="evName">
+          <div class="relative">
+            <p class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-widest ring-1 ring-white/20">
+              <span id="liveDot" class="h-2 w-2 rounded-full bg-amber-300"></span><span id="liveText">Donasi live</span>
+            </p>
+            <h1 id="evName" class="mt-4 break-words text-2xl font-extrabold sm:text-[2rem] sm:leading-tight">Memuat acara…</h1>
+            <p id="evBy" class="mt-1.5 text-sm text-emerald-50 sm:text-base"></p>
+
+            <p class="mt-7 text-sm font-semibold text-emerald-50">Total donasi terkumpul</p>
+            <p id="counter" class="break-words text-[2.6rem] font-extrabold leading-none tracking-tight tabular-nums sm:text-6xl">Rp 0</p>
+
+            <div class="mt-6 flex items-baseline justify-between gap-3 text-sm">
+              <span class="font-bold"><span id="pct" class="tabular-nums">0%</span> tercapai</span>
+              <span id="targetText" class="text-emerald-50"></span>
+            </div>
+            <div id="progress" class="mt-2 h-3.5 overflow-hidden rounded-full bg-emerald-950/70 ring-1 ring-white/15" role="progressbar" aria-label="Pencapaian target donasi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="progressFill" class="h-full w-0 rounded-full bg-gradient-to-r from-amber-400 to-amber-200 transition-[width] duration-1000 ease-out"></div>
+            </div>
+
+            <div class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div class="stat"><i data-lucide="heart-handshake"></i><div><b id="count">0</b><small>donasi masuk</small></div></div>
+              <div class="stat"><i data-lucide="trending-up"></i><div><b id="avg">Rp 0</b><small>rata-rata per donasi</small></div></div>
+              <div class="stat col-span-2 sm:col-span-1"><i data-lucide="target"></i><div><b id="remain">Rp 0</b><small id="remainLabel">lagi menuju target</small></div></div>
+            </div>
           </div>
         </section>
 
@@ -162,37 +560,38 @@
           <!-- HOST: bagikan -->
           <section id="shareCard" class="card" hidden>
             <h2 class="card-title"><i data-lucide="share-2" class="h-5 w-5 text-emerald-700"></i>Bagikan ke donatur</h2>
-            <label class="label" for="shareLink">Link acara</label>
+            <div class="flex flex-col items-center gap-2">
+              <div id="qr" class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm" role="img" aria-label="Kode QR link acara"></div>
+              <p class="hint mt-0 text-center">Pindai untuk membuka halaman donasi di HP.</p>
+            </div>
+            <label class="label mt-4" for="shareLink">Link acara</label>
             <div class="flex gap-2">
               <input class="input min-w-0 flex-1 text-sm" id="shareLink" readonly>
-              <button class="btn btn-primary" type="button" id="copyLink"><i data-lucide="copy" class="h-4 w-4"></i><span>Copy Link</span></button>
+              <button class="btn btn-primary flex-none" type="button" id="copyLink"><i data-lucide="copy" class="h-4 w-4"></i><span>Copy Link</span></button>
             </div>
-            <div class="mt-4 flex flex-col items-center gap-2">
-              <div id="qr" class="rounded-xl border border-slate-200 bg-white p-3" role="img" aria-label="Kode QR link acara"></div>
-              <p class="hint text-center">Pindai untuk membuka halaman donasi di HP.</p>
-            </div>
-            <p class="hint mt-3">Biarkan tab ini tetap terbuka selama acara: tab inilah yang menyiarkan data ke perangkat lain.</p>
+            <p class="hint mt-4 rounded-xl bg-slate-50 p-3">Biarkan tab ini tetap terbuka selama acara: tab inilah yang menyiarkan data ke perangkat lain.</p>
           </section>
 
           <!-- DONATUR: rekening + form -->
           <section id="donorCard" class="card" hidden>
             <h2 class="card-title"><i data-lucide="hand-coins" class="h-5 w-5 text-emerald-700"></i>Kirim donasi</h2>
-            <p class="text-sm font-semibold text-slate-800">1. Transfer ke rekening berikut</p>
-            <div class="mt-2 rounded-xl border border-dashed border-slate-500 bg-slate-50 p-3">
-              <p class="text-sm text-slate-700" id="bankName"></p>
-              <div class="flex items-center justify-between gap-2">
-                <p class="break-all text-xl font-extrabold tabular-nums" id="accNo"></p>
+
+            <p class="step"><span>1</span>Transfer ke rekening berikut</p>
+            <div class="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+              <p class="flex items-center gap-2 text-sm font-semibold text-emerald-900"><i data-lucide="landmark" class="h-4 w-4"></i><span id="bankName"></span></p>
+              <div class="mt-1.5 flex items-center justify-between gap-2">
+                <p class="break-all text-2xl font-extrabold tracking-wide tabular-nums" id="accNo"></p>
                 <button class="btn btn-outline btn-sm flex-none" type="button" id="copyAcc"><i data-lucide="copy" class="h-4 w-4"></i><span>Salin</span></button>
               </div>
-              <p class="text-sm text-slate-700">a.n. <span id="accName" class="font-semibold text-slate-900"></span></p>
+              <p class="mt-1 text-sm text-slate-700">a.n. <span id="accName" class="font-semibold text-slate-900"></span></p>
             </div>
 
-            <p class="mt-5 text-sm font-semibold text-slate-800">2. Isi formulir dan unggah bukti transfer</p>
-            <form id="donateForm" class="mt-2 space-y-4" novalidate>
+            <p class="step mt-6"><span>2</span>Isi formulir dan unggah bukti transfer</p>
+            <form id="donateForm" class="mt-3 space-y-4" novalidate autocomplete="off">
               <div>
                 <label class="label" for="dName">Nama donatur</label>
-                <input class="input" id="dName" maxlength="60" autocomplete="name" placeholder="Nama Anda">
-                <label class="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-800">
+                <input class="input" id="dName" maxlength="60" placeholder="Nama Anda">
+                <label class="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-slate-800">
                   <input type="checkbox" id="dAnon" class="h-5 w-5 rounded accent-emerald-700"> Tampilkan sebagai “Hamba Allah”
                 </label>
                 <p class="err" id="dNameErr" hidden></p>
@@ -200,6 +599,12 @@
               <div>
                 <label class="label" for="dAmount">Nominal donasi (Rp)</label>
                 <input class="input" id="dAmount" inputmode="numeric" placeholder="50.000" aria-describedby="dAmountHint dAmountErr">
+                <div id="dQuick" class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Pilihan nominal cepat">
+                  <button type="button" class="chip" data-amt="20000" aria-pressed="false">Rp 20.000</button>
+                  <button type="button" class="chip" data-amt="50000" aria-pressed="false">Rp 50.000</button>
+                  <button type="button" class="chip" data-amt="100000" aria-pressed="false">Rp 100.000</button>
+                  <button type="button" class="chip" data-amt="250000" aria-pressed="false">Rp 250.000</button>
+                </div>
                 <p class="hint" id="dAmountHint">Minimal Rp 1.000, sesuai nominal pada bukti transfer.</p>
                 <p class="err" id="dAmountErr" hidden></p>
               </div>
@@ -208,11 +613,22 @@
                 <textarea class="input" id="dMessage" rows="2" maxlength="200" placeholder="Semoga bermanfaat."></textarea>
               </div>
               <div>
-                <label class="label" for="dProof">Bukti transfer (JPG/PNG)</label>
-                <input class="input p-2 text-sm" type="file" id="dProof" accept="image/jpeg,image/png" aria-describedby="dProofHint dProofErr">
+                <p class="label" id="dProofLabel">Bukti transfer (JPG/PNG)</p>
+                <label class="dropzone" for="dProof">
+                  <input class="sr-only" type="file" id="dProof" accept="image/jpeg,image/png" aria-labelledby="dProofLabel" aria-describedby="dProofHint dProofErr">
+                  <span id="dDropEmpty" class="flex flex-col items-center gap-1.5">
+                    <i data-lucide="image-up" class="h-7 w-7 text-emerald-700"></i>
+                    <span class="font-semibold text-slate-900">Pilih gambar bukti transfer</span>
+                    <span class="text-sm text-slate-600">Ketuk untuk mengunggah struk atau tangkapan layar</span>
+                  </span>
+                  <span id="dDropFilled" hidden class="flex flex-col items-center gap-2">
+                    <img id="dPreview" alt="Pratinjau bukti transfer" class="max-h-44 rounded-xl border border-slate-300">
+                    <span id="dFileName" class="max-w-full break-all text-sm font-semibold text-slate-800"></span>
+                    <span class="text-sm font-semibold text-emerald-800 underline">Ganti gambar</span>
+                  </span>
+                </label>
                 <p class="hint" id="dProofHint">Maksimal 5 MB. Gambar diperiksa di perangkat Anda; yang dikirim ke panitia hanya sidik jari dan pratinjau kecil.</p>
                 <p class="err" id="dProofErr" hidden></p>
-                <img id="dPreview" hidden alt="Pratinjau bukti transfer" class="mt-2 max-h-48 rounded-xl border border-slate-300">
               </div>
               <button class="btn btn-primary w-full" type="submit" id="dSubmit"><i data-lucide="scan-search" class="h-5 w-5"></i>Verifikasi &amp; kirim donasi</button>
             </form>
@@ -221,17 +637,27 @@
 
         <!-- Feed -->
         <section class="card lg:col-span-3" aria-labelledby="feedTitle">
-          <h2 class="card-title" id="feedTitle"><i data-lucide="activity" class="h-5 w-5 text-emerald-700"></i>Donasi terbaru</h2>
-          <ul id="feed" class="divide-y divide-slate-200"></ul>
-          <p id="feedEmpty" class="text-slate-700">Belum ada donasi. Jadilah yang pertama.</p>
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <h2 class="card-title mb-0" id="feedTitle"><i data-lucide="activity" class="h-5 w-5 text-emerald-700"></i>Donasi terbaru</h2>
+            <span id="feedCount" class="badge bg-slate-100 text-slate-800">0 donasi</span>
+          </div>
+          <ul id="feed" class="divide-y divide-slate-100"></ul>
+          <div id="feedEmpty" class="rounded-2xl border border-dashed border-slate-300 px-4 py-9 text-center">
+            <i data-lucide="heart-handshake" class="mx-auto h-7 w-7 text-emerald-700"></i>
+            <p class="mt-2 font-semibold">Belum ada donasi</p>
+            <p class="text-sm text-slate-600">Donasi pertama akan langsung muncul di sini.</p>
+          </div>
         </section>
       </div>
 
       <!-- ============ PANEL KONTROL PANITIA ============ -->
-      <section id="hostPanel" hidden class="mt-5 space-y-5" aria-labelledby="panelTitle">
-        <h2 id="panelTitle" class="pt-2 text-xl font-extrabold">Panel kontrol panitia</h2>
+      <section id="hostPanel" hidden class="mt-9 space-y-5" aria-labelledby="panelTitle">
+        <div>
+          <h2 id="panelTitle" class="text-2xl font-extrabold tracking-tight">Panel kontrol panitia</h2>
+          <p class="mt-1 text-slate-700">Hanya terlihat di perangkat ini. Donatur tidak melihat bagian di bawah.</p>
+        </div>
 
-        <form id="manualForm" class="card" novalidate>
+        <form id="manualForm" class="card" novalidate autocomplete="off">
           <h3 class="card-title"><i data-lucide="square-pen" class="h-5 w-5 text-emerald-700"></i>Input donasi manual</h3>
           <p class="hint -mt-2 mb-4">Untuk donasi tunai atau yang sudah diverifikasi langsung oleh panitia.</p>
           <div class="grid gap-4 sm:grid-cols-2">
@@ -254,28 +680,32 @@
 
         <section class="card" aria-labelledby="auditTitle">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h3 class="card-title mb-0" id="auditTitle"><i data-lucide="shield-check" class="h-5 w-5 text-emerald-700"></i>Log audit AI</h3>
+            <div>
+              <h3 class="card-title mb-0" id="auditTitle"><i data-lucide="shield-check" class="h-5 w-5 text-emerald-700"></i>Log audit AI</h3>
+              <p id="aiStatus" class="mt-2 text-sm text-slate-700" role="status"></p>
+            </div>
             <button class="btn btn-outline btn-sm" type="button" id="csvBtn"><i data-lucide="download" class="h-4 w-4"></i>Unduh rekap CSV</button>
           </div>
+          <dl id="auditTiles" class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"></dl>
           <div class="overflow-x-auto">
             <table class="w-full min-w-[560px] text-left text-sm">
-              <thead class="text-xs uppercase tracking-wide text-slate-700">
-                <tr class="border-b border-slate-300">
-                  <th scope="col" class="py-2 pr-3">Waktu</th>
-                  <th scope="col" class="py-2 pr-3">Donatur</th>
-                  <th scope="col" class="py-2 pr-3">Nominal</th>
-                  <th scope="col" class="py-2 pr-3">Status struk</th>
-                  <th scope="col" class="py-2 pr-3">Bukti</th>
-                  <th scope="col" class="py-2"><span class="sr-only">Aksi</span></th>
+              <thead class="text-xs uppercase tracking-wide text-slate-600">
+                <tr class="border-b border-slate-200">
+                  <th scope="col" class="py-2.5 pr-3 font-semibold">Waktu</th>
+                  <th scope="col" class="py-2.5 pr-3 font-semibold">Donatur</th>
+                  <th scope="col" class="py-2.5 pr-3 font-semibold">Nominal</th>
+                  <th scope="col" class="py-2.5 pr-3 font-semibold">Status struk</th>
+                  <th scope="col" class="py-2.5 pr-3 font-semibold">Bukti</th>
+                  <th scope="col" class="py-2.5"><span class="sr-only">Aksi</span></th>
                 </tr>
               </thead>
               <tbody id="auditRows"></tbody>
             </table>
           </div>
-          <p id="auditEmpty" class="text-slate-700">Belum ada aktivitas.</p>
+          <p id="auditEmpty" class="rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-700">Belum ada aktivitas.</p>
         </section>
 
-        <section class="card border-red-200">
+        <section class="card">
           <h3 class="card-title"><i data-lucide="power" class="h-5 w-5 text-red-700"></i>Akhiri acara</h3>
           <p class="mb-4 text-slate-700">Menutup sesi menghentikan siaran dan menghapus seluruh data sesi dari browser ini. Unduh rekap CSV terlebih dahulu bila diperlukan.</p>
           <button class="btn btn-danger" type="button" id="closeBtn"><i data-lucide="trash-2" class="h-5 w-5"></i>Tutup Sesi Acara</button>
@@ -287,11 +717,15 @@
   </main>
 
   <!-- Urutan penting: tiap berkas memakai fungsi dari berkas sebelumnya -->
+  <!-- Opsional: kunci API lokal. Berkas ini tidak ada di GitHub, jadi di sana cukup diabaikan. -->
+  <script src="js/config.local.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/verify.js"></script>
+  <script src="js/ai.js"></script>
   <script src="js/view.js"></script>
   <script src="js/host.js"></script>
   <script src="js/client.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/fx.js"></script>
 </body>
 </html>

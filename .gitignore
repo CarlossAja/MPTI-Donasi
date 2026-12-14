@@ -1,4 +1,3 @@
-.claude/
 # Kunci API lokal — jangan pernah di-commit
 js/config.local.js
 # Laporan dan dokumen kuliah (bukan bagian dari aplikasi)
